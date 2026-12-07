@@ -8,3 +8,4 @@ __pycache__/
 # Arte del juego: no se sube mientras el repo sea público.
 packs/limbus/capturas/
 vulpes-contexto.zip
+packs/limbus/templates/

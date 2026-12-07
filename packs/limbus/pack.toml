@@ -1,0 +1,34 @@
+# Lo que cambia con cada parche de Limbus Company. Un cambio visual se arregla aquí, sin tocar código.
+#
+# Cada pantalla se reconoce por una o más plantillas. Una plantilla es un recorte [x, y, ancho, alto] de una
+# captura de capturas/; tools/plantillas.py la corta y la guarda en templates/<nombre>.png.
+# Se busca en ese mismo lugar, con `margen` píxeles de holgura en cada lado.
+
+[juego]
+titulo_ventana = "LimbusCompany"
+ancho = 1920
+alto = 1080
+
+[busqueda]
+# Holgura por defecto alrededor del lugar original de cada plantilla.
+margen = 24
+
+# Lobby: los botones de correo y configuración de arriba a la derecha.
+[[pantalla]]
+nombre = "menu"
+umbral = 0.80
+
+[[pantalla.plantilla]]
+nombre = "menu_botones"
+captura = "menu.png"
+recorte = [1625, 140, 230, 100]
+
+# Drive: el radar de la izquierda. Desde aquí se entra a Mirror Dungeon.
+[[pantalla]]
+nombre = "drive"
+umbral = 0.80
+
+[[pantalla.plantilla]]
+nombre = "drive_radar"
+captura = "drive.png"
+recorte = [95, 215, 310, 320]

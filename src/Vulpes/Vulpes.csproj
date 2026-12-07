@@ -17,5 +17,8 @@
   <ItemGroup>
     <None Include="..\vulpes-vision\target\release\vulpes_vision.dll" Link="vulpes_vision.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Tomlyn" Version="2.11.1" />
+  </ItemGroup>
 
 </Project>

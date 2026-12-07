@@ -1,14 +1,14 @@
 using System.Diagnostics;
 using Vulpes.Control;
+using Vulpes.Pack;
 using Vulpes.Vision;
 
 namespace Vulpes;
 
 internal static class Program
 {
-    // Título de la ventana de Limbus en Windows. Pasará a pack.toml en el bloque 2.
-    private const string TituloJuego = "LimbusCompany";
     private static readonly string CarpetaCapturas = Path.Combine("local", "logs", "screenshots");
+    private static readonly string PackPorDefecto = Path.Combine("packs", "limbus");
 
     private static int Main(string[] args)
     {
@@ -19,9 +19,15 @@ internal static class Program
             return args switch
             {
                 ["run", "--dry", .. var resto] => RunDry(resto),
+                ["check", .. var resto] => Check(resto),
                 ["paso", .. var resto] => Paso(resto),
                 _ => Uso(),
             };
+        }
+        catch (InvalidDataException e)
+        {
+            Console.Error.WriteLine($"pack inválido: {e.Message}");
+            return 2;
         }
         catch (VisionException e)
         {
@@ -45,6 +51,7 @@ internal static class Program
         Console.Error.WriteLine("""
             uso:
               vulpes run --dry [--cuadros N]
+              vulpes check
               vulpes paso ver
               vulpes paso clic X Y      (píxeles de la captura)
               vulpes paso tecla W|A|S|D|P
@@ -54,27 +61,73 @@ internal static class Program
         return 1;
     }
 
-    /// <summary>Solo mira: captura cuadros en vivo sin enviar ninguna entrada al juego.</summary>
+    /// <summary>Solo mira: captura cuadros en vivo e identifica la pantalla, sin enviar ninguna entrada.</summary>
     private static int RunDry(string[] resto)
     {
         int cuadros = resto is ["--cuadros", var n] && int.TryParse(n, out int v) && v > 0 ? v : 10;
+        var pack = Pack.Pack.Cargar(PackPorDefecto);
+        var identificador = new Identificador(pack);
+        string titulo = pack.Config.Juego.TituloVentana;
         Directory.CreateDirectory(CarpetaCapturas);
 
         var reloj = Stopwatch.StartNew();
-        using var fuente = Fuente.Ventana(TituloJuego);
-        Console.WriteLine($"ventana \"{TituloJuego}\" abierta en {reloj.ElapsedMilliseconds} ms");
+        using var fuente = Fuente.Ventana(titulo, pack.Plantillas);
+        Console.WriteLine($"ventana \"{titulo}\" abierta en {reloj.ElapsedMilliseconds} ms");
 
         for (int i = 0; i < cuadros; i++)
         {
             reloj.Restart();
             string? png = i == 0 ? Path.Combine(CarpetaCapturas, $"dry_{DateTime.Now:yyyyMMdd_HHmmss}.png") : null;
             var (ancho, alto) = fuente.Capturar(png) ?? throw new UnreachableException("una ventana no se acaba");
-            Console.WriteLine($"cuadro {i}: {ancho}x{alto} en {reloj.ElapsedMilliseconds} ms{(png is null ? "" : $" -> {png}")}");
-            if (i == 0 && ancho * 9 != alto * 16)
-                Console.WriteLine($"aviso: {ancho}x{alto} no es 16:9; las plantillas suponen 16:9");
+            if (ancho != pack.Config.Juego.Ancho || alto != pack.Config.Juego.Alto)
+            {
+                Console.WriteLine($"cuadro {i}: {ancho}x{alto}, el pack espera {pack.Config.Juego.Ancho}x{pack.Config.Juego.Alto}: no se identifica");
+                continue;
+            }
+            var id = identificador.Identificar(fuente);
+            Console.WriteLine($"cuadro {i}: {id.Nombre,-12} {Resumen(id)}  ({reloj.ElapsedMilliseconds} ms){(png is null ? "" : $" -> {png}")}");
         }
         return 0;
     }
+
+    /// <summary>Identifica cada captura del pack y compara con la pantalla que indica su nombre.</summary>
+    private static int Check(string[] resto)
+    {
+        var pack = Pack.Pack.Cargar(resto is ["--pack", var p] ? p : PackPorDefecto);
+        var identificador = new Identificador(pack);
+        var faltan = pack.Config.Pantalla.SelectMany(s => s.Plantilla)
+            .Where(p => !File.Exists(Path.Combine(pack.Plantillas, p.Nombre + ".png"))).Select(p => p.Nombre).ToList();
+        if (faltan.Count > 0)
+        {
+            Console.Error.WriteLine($"faltan plantillas: {string.Join(", ", faltan)}. Genéralas con: python tools/plantillas.py");
+            return 2;
+        }
+
+        // Fuente.Carpeta recorre los PNG en orden de nombre, igual que este listado.
+        var archivos = Directory.GetFiles(pack.Capturas, "*.png").Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
+        using var fuente = Fuente.Carpeta(pack.Capturas, pack.Plantillas);
+        int fallos = 0, revisadas = 0;
+        foreach (string? archivo in archivos)
+        {
+            var (ancho, alto) = fuente.Capturar() ?? throw new InvalidOperationException("la carpeta cambió durante check");
+            if (ancho != pack.Config.Juego.Ancho || alto != pack.Config.Juego.Alto)
+            {
+                Console.WriteLine($"  --  {archivo,-26} {ancho}x{alto}: se omite, no es {pack.Config.Juego.Ancho}x{pack.Config.Juego.Alto}");
+                continue;
+            }
+            revisadas++;
+            var id = identificador.Identificar(fuente);
+            string? esperada = identificador.Esperada(archivo!);
+            string marca = esperada is null ? " ? " : id.Nombre == esperada ? "OK " : "MAL";
+            if (marca == "MAL") fallos++;
+            Console.WriteLine($"  {marca} {archivo,-26} -> {id.Nombre,-12} {Resumen(id)}{(esperada is null ? "  (sin etiqueta)" : "")}");
+        }
+        Console.WriteLine($"\n{revisadas} capturas revisadas, {fallos} con fallo");
+        return fallos == 0 ? 0 : 1;
+    }
+
+    private static string Resumen(Identificacion id) =>
+        string.Join("  ", id.Puntajes.Select(p => $"{p.Pantalla} {p.Valor:0.000}{(p.Supera ? "" : "<" + p.Umbral.ToString("0.00"))}"));
 
     /// <summary>
     /// Una sola acción supervisada: espera a que Limbus esté activo, la envía, espera y captura el resultado.
@@ -88,15 +141,16 @@ internal static class Program
         // ENTER confirma diálogos, incluidos los de compra: solo con permiso explícito para esa pantalla.
         bool permitirEnter = opciones.Remove("--permitir-enter");
 
+        string titulo = Pack.Pack.Cargar(PackPorDefecto).Config.Juego.TituloVentana;
         Directory.CreateDirectory(CarpetaCapturas);
-        using var fuente = Fuente.Ventana(TituloJuego);
+        using var fuente = Fuente.Ventana(titulo);
 
         if (opciones is not ["ver"])
         {
             if (opciones is ["tecla", var t] && t.Equals("ENTER", StringComparison.OrdinalIgnoreCase) && !permitirEnter)
                 throw new ArgumentException("ENTER necesita --permitir-enter: mira antes la pantalla, puede confirmar una compra");
 
-            var juego = Juego.Buscar(TituloJuego);
+            var juego = Juego.Buscar(titulo);
             using var teclas = new Teclas();
             var entrada = new Entrada(juego, teclas);
             Console.WriteLine($"esperando hasta {espera} s a que Limbus sea la ventana activa (F8 para, F10 pausa)...");
