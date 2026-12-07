@@ -1,0 +1,16 @@
+[package]
+name = "vulpes-vision"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+# cdylib para C#; rlib para que las pruebas de tests/ puedan enlazarla.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+png = "0.18.1"
+
+[profile.release]
+# No usar panic = "abort": anularía el catch_unwind de las funciones exportadas.
+lto = true
+codegen-units = 1

@@ -1,0 +1,105 @@
+use crate::imagen::Gris;
+
+/// Mejor coincidencia de una plantilla dentro de una imagen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Coincidencia {
+    pub puntaje: f32,
+    /// Esquina superior izquierda de la plantilla, en píxeles de la imagen.
+    pub x: usize,
+    pub y: usize,
+    /// Ancho de la plantilla escalada que dio el puntaje.
+    pub ancho: usize,
+}
+
+/// Correlación normalizada de media cero (`TM_CCOEFF_NORMED`): devuelve el máximo sobre todas
+/// las posiciones. `None` si la plantilla no cabe.
+pub fn correlacion_maxima(img: &Gris, tpl: &Gris) -> Option<(f32, usize, usize)> {
+    if tpl.ancho > img.ancho || tpl.alto > img.alto || tpl.px.is_empty() {
+        return None;
+    }
+    let n = tpl.px.len() as f64;
+    let media_t = tpl.px.iter().map(|&v| v as f64).sum::<f64>() / n;
+    let t: Vec<f32> = tpl.px.iter().map(|&v| (v as f64 - media_t) as f32).collect();
+    let norma_t = t.iter().map(|&v| (v as f64).powi(2)).sum::<f64>().sqrt();
+
+    let (s1, s2) = integrales(img);
+    let w1 = img.ancho + 1;
+    let suma = |s: &[f64], x: usize, y: usize| {
+        let (x1, y1) = (x + tpl.ancho, y + tpl.alto);
+        s[y1 * w1 + x1] - s[y * w1 + x1] - s[y1 * w1 + x] + s[y * w1 + x]
+    };
+
+    let mut mejor = (f32::NEG_INFINITY, 0, 0);
+    for y in 0..=img.alto - tpl.alto {
+        for x in 0..=img.ancho - tpl.ancho {
+            let puntaje = if norma_t < f64::EPSILON {
+                1.0
+            } else {
+                let mut num = 0f64;
+                for ty in 0..tpl.alto {
+                    let fila_i = &img.px[(y + ty) * img.ancho + x..][..tpl.ancho];
+                    let fila_t = &t[ty * tpl.ancho..][..tpl.ancho];
+                    num += fila_i.iter().zip(fila_t).map(|(&i, &t)| i as f32 * t).sum::<f32>() as f64;
+                }
+                let si = suma(&s1, x, y);
+                let varianza = (suma(&s2, x, y) - si * si / n).max(0.0);
+                acotar(num, varianza.sqrt() * norma_t)
+            };
+            if puntaje > mejor.0 {
+                mejor = (puntaje, x, y);
+            }
+        }
+    }
+    Some(mejor)
+}
+
+/// Mismo manejo de denominadores pequeños que OpenCV.
+fn acotar(num: f64, t: f64) -> f32 {
+    (if num.abs() < t {
+        num / t
+    } else if num.abs() < t * 1.125 {
+        num.signum()
+    } else {
+        0.0
+    }) as f32
+}
+
+/// Imágenes integrales de los valores y de sus cuadrados, con una fila y columna de ceros.
+fn integrales(img: &Gris) -> (Vec<f64>, Vec<f64>) {
+    let w1 = img.ancho + 1;
+    let mut s1 = vec![0f64; w1 * (img.alto + 1)];
+    let mut s2 = s1.clone();
+    for y in 0..img.alto {
+        let (mut f1, mut f2) = (0f64, 0f64);
+        for x in 0..img.ancho {
+            let v = img.en(x, y) as f64;
+            f1 += v;
+            f2 += v * v;
+            s1[(y + 1) * w1 + x + 1] = s1[y * w1 + x + 1] + f1;
+            s2[(y + 1) * w1 + x + 1] = s2[y * w1 + x + 1] + f2;
+        }
+    }
+    (s1, s2)
+}
+
+/// Prueba la plantilla reducida a cada ancho de `anchos` y devuelve la mejor coincidencia.
+/// Solo cuentan los tamaños estrictamente menores que la imagen, como en la referencia de Python.
+pub fn mejor_escala(img: &Gris, tpl: &Gris, anchos: impl IntoIterator<Item = usize>) -> Option<Coincidencia> {
+    let mut mejor: Option<Coincidencia> = None;
+    for ancho in anchos {
+        let f = ancho as f64 / tpl.ancho as f64;
+        if f > 1.0 {
+            continue;
+        }
+        let k = tpl.reducir(f);
+        if k.alto >= img.alto || k.ancho >= img.ancho {
+            continue;
+        }
+        if let Some((puntaje, x, y)) = correlacion_maxima(img, &k)
+            && mejor.is_none_or(|m| puntaje > m.puntaje)
+        {
+            mejor = Some(Coincidencia { puntaje, x, y, ancho: k.ancho });
+        }
+    }
+    mejor
+}
