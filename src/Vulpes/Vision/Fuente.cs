@@ -54,7 +54,8 @@ public sealed unsafe class Fuente : IDisposable
     }
 
     /// <summary>Todas las plantillas en la región, de mayor a menor puntaje.</summary>
-    public List<Coincidencia> Comparar(Region r, bool normalizar, int anchoMin, int anchoMax, int paso, int maximo = 64)
+    public List<Coincidencia> Comparar(Region r, bool normalizar, int anchoMin, int anchoMax, int paso, string? plantilla = null,
+        int maximo = 64)
     {
         byte* err = stackalloc byte[ErrorMax];
         err[0] = 0;
@@ -64,7 +65,7 @@ public sealed unsafe class Fuente : IDisposable
         fixed (VfResultado* p = buffer)
         {
             codigo = Nativo.vf_match(_handle, r.X, r.Y, r.Ancho, r.Alto, normalizar ? 1 : 0, anchoMin, anchoMax, paso,
-                p, (nuint)maximo, out cuantos, err, ErrorMax);
+                plantilla, p, (nuint)maximo, out cuantos, err, ErrorMax);
         }
         if (codigo != Nativo.Ok)
             throw new VisionException(codigo, Texto(err, ErrorMax));

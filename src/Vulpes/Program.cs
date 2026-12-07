@@ -116,11 +116,13 @@ internal static class Program
                 continue;
             }
             revisadas++;
+            var reloj = Stopwatch.StartNew();
             var id = identificador.Identificar(fuente);
+            reloj.Stop();
             string? esperada = identificador.Esperada(archivo!);
             string marca = esperada is null ? " ? " : id.Nombre == esperada ? "OK " : "MAL";
             if (marca == "MAL") fallos++;
-            Console.WriteLine($"  {marca} {archivo,-26} -> {id.Nombre,-12} {Resumen(id)}{(esperada is null ? "  (sin etiqueta)" : "")}");
+            Console.WriteLine($"  {marca} {archivo,-26} -> {id.Nombre,-12} {Resumen(id)}  ({reloj.ElapsedMilliseconds} ms){(esperada is null ? "  (sin etiqueta)" : "")}");
         }
         Console.WriteLine($"\n{revisadas} capturas revisadas, {fallos} con fallo");
         return fallos == 0 ? 0 : 1;

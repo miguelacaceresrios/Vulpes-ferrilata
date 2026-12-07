@@ -143,9 +143,10 @@ pub unsafe extern "C" fn vf_capture(
     })
 }
 
-/// Busca todas las plantillas en la región (`x`, `y`, `ancho`, `alto`) del cuadro actual, probando anchos
+/// Busca las plantillas en la región (`x`, `y`, `ancho`, `alto`) del cuadro actual, probando anchos
 /// de plantilla de `ancho_min` a `ancho_max` cada `paso` px. Con `normalizar` distinto de 0, estira el
-/// contraste de la región a 0–255 antes de comparar.
+/// contraste de la región a 0–255 antes de comparar. Si `plantilla` no es nulo, solo prueba esa; un nombre
+/// que no existe es un error, para que una errata en el pack no pase por "no se encontró".
 /// Escribe hasta `capacidad` resultados de mayor a menor puntaje; `*cuantos` recibe el total encontrado,
 /// que puede superar a `capacidad`.
 #[unsafe(no_mangle)]
@@ -159,6 +160,7 @@ pub unsafe extern "C" fn vf_match(
     ancho_min: i32,
     ancho_max: i32,
     paso: i32,
+    plantilla: *const c_char,
     resultados: *mut VfResultado,
     capacidad: usize,
     cuantos: *mut usize,
@@ -176,9 +178,10 @@ pub unsafe extern "C" fn vf_match(
         if resultados.is_null() && capacidad > 0 {
             return Err(argumento("resultados nulo con capacidad > 0"));
         }
+        let solo = unsafe { texto(plantilla, "plantilla") }?;
         let region = Region { x: x as usize, y: y as usize, ancho: ancho as usize, alto: alto as usize };
         let anchos = (ancho_min as usize..=ancho_max as usize).step_by(paso as usize);
-        let encontrados = f.comparar(region, normalizar != 0, anchos).map_err(|e| (VF_ERROR, e))?;
+        let encontrados = f.comparar(region, normalizar != 0, anchos, solo).map_err(|e| (VF_ERROR, e))?;
 
         for (i, r) in encontrados.iter().take(capacidad).enumerate() {
             let mut nombre = [0u8; VF_NOMBRE_MAX];

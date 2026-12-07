@@ -98,7 +98,13 @@ impl Fuente {
         region: Region,
         normalizar: bool,
         anchos: impl Iterator<Item = usize> + Clone,
+        solo: Option<&str>,
     ) -> Result<Vec<Resultado>, String> {
+        if let Some(nombre) = solo
+            && !self.plantillas.iter().any(|p| p.nombre == nombre)
+        {
+            return Err(format!("no hay plantilla \"{nombre}\""));
+        }
         let cuadro = self.cuadro.as_ref().ok_or("no hay cuadro: llama primero a capturar")?;
         let Region { x, y, ancho, alto } = region;
         if ancho == 0 || alto == 0 || x + ancho > cuadro.gris.ancho || y + alto > cuadro.gris.alto {
@@ -115,6 +121,7 @@ impl Fuente {
         let mut resultados: Vec<Resultado> = self
             .plantillas
             .iter_mut()
+            .filter(|p| solo.is_none_or(|n| p.nombre == n))
             .filter_map(|p| {
                 let ancho_original = p.ancho();
                 let Coincidencia { puntaje, x: cx, y: cy, ancho: w, alto: h } = p.mejor_escala(&celda, anchos.clone())?;

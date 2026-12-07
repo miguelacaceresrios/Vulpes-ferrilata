@@ -18,10 +18,10 @@ internal static unsafe partial class Nativo
     [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int vf_capture(FuenteHandle fuente, string? guardar, out int ancho, out int alto, byte* err, nuint errLen);
 
-    [LibraryImport(Dll)]
+    [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int vf_match(
         FuenteHandle fuente, int x, int y, int ancho, int alto, int normalizar, int anchoMin, int anchoMax, int paso,
-        VfResultado* resultados, nuint capacidad, out nuint cuantos, byte* err, nuint errLen);
+        string? plantilla, VfResultado* resultados, nuint capacidad, out nuint cuantos, byte* err, nuint errLen);
 
     [LibraryImport(Dll)]
     public static partial int vf_close(nint fuente);

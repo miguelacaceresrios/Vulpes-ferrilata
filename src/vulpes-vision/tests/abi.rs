@@ -70,7 +70,7 @@ fn criterio_de_salida_por_la_abi() {
         let mut cuantos = 0usize;
         let codigo = unsafe {
             vf_match(
-                f, x as i32, y as i32, w as i32, h as i32, 1, 24, 58, 2,
+                f, x as i32, y as i32, w as i32, h as i32, 1, 24, 58, 2, ptr::null(),
                 res.as_mut_ptr(), res.len(), &mut cuantos, err.as_mut_ptr(), err.len(),
             )
         };
@@ -92,12 +92,20 @@ fn el_centro_cae_sobre_el_nodo() {
     // Nodo normal en (855, 390): el mejor resultado debe caer a pocos píxeles de su centro.
     let mut res = [VfResultado { nombre: [0; VF_NOMBRE_MAX], puntaje: 0.0, x: 0, y: 0, escala: 0.0 }; 1];
     let mut cuantos = 0usize;
-    let codigo = unsafe { vf_match(f, 810, 345, 90, 85, 1, 24, 58, 2, res.as_mut_ptr(), 1, &mut cuantos, err.as_mut_ptr(), err.len()) };
+    let codigo = unsafe { vf_match(f, 810, 345, 90, 85, 1, 24, 58, 2, ptr::null(), res.as_mut_ptr(), 1, &mut cuantos, err.as_mut_ptr(), err.len()) };
     assert_eq!(codigo, VF_OK, "{}", mensaje(&err));
     assert_eq!(cuantos, 7, "cuantos cuenta todo aunque la capacidad sea 1");
     assert_eq!(mensaje(&res[0].nombre), "normal");
     let (dx, dy) = (res[0].x - 855, res[0].y - 390);
     println!("centro detectado ({}, {}), desvío ({dx}, {dy}), escala {:.3}", res[0].x, res[0].y, res[0].escala);
+
+    // Con filtro sale solo esa plantilla y con el mismo puntaje que sin filtro.
+    let normal = std::ffi::CString::new("normal").unwrap();
+    let mut solo = res;
+    let codigo = unsafe { vf_match(f, 810, 345, 90, 85, 1, 24, 58, 2, normal.as_ptr(), solo.as_mut_ptr(), 1, &mut cuantos, err.as_mut_ptr(), err.len()) };
+    assert_eq!(codigo, VF_OK, "{}", mensaje(&err));
+    assert_eq!(cuantos, 1);
+    assert_eq!((solo[0].puntaje, solo[0].x, solo[0].y), (res[0].puntaje, res[0].x, res[0].y));
     assert!(dx.abs() <= 15 && dy.abs() <= 15, "desvío ({dx}, {dy})");
     unsafe { vf_close(f) };
 }
@@ -132,19 +140,23 @@ fn los_errores_vuelven_como_codigo_y_texto() {
     assert_eq!(codigo, VF_ARGUMENTO);
 
     let f = abrir(&tmp);
-    let codigo = unsafe { vf_match(f, 0, 0, 90, 85, 1, 24, 58, 2, ptr::null_mut(), 0, ptr::null_mut(), err.as_mut_ptr(), err.len()) };
+    let codigo = unsafe { vf_match(f, 0, 0, 90, 85, 1, 24, 58, 2, ptr::null(), ptr::null_mut(), 0, ptr::null_mut(), err.as_mut_ptr(), err.len()) };
     assert_eq!(codigo, VF_ERROR, "sin cuadro debe fallar");
     assert!(mensaje(&err).contains("capturar"), "{}", mensaje(&err));
 
     unsafe { vf_capture(f, ptr::null(), ptr::null_mut(), ptr::null_mut(), err.as_mut_ptr(), err.len()) };
-    let codigo = unsafe { vf_match(f, 1500, 800, 90, 85, 1, 24, 58, 2, ptr::null_mut(), 0, ptr::null_mut(), err.as_mut_ptr(), err.len()) };
+    let codigo = unsafe { vf_match(f, 1500, 800, 90, 85, 1, 24, 58, 2, ptr::null(), ptr::null_mut(), 0, ptr::null_mut(), err.as_mut_ptr(), err.len()) };
     assert_eq!(codigo, VF_ERROR, "región fuera del cuadro");
-    let codigo = unsafe { vf_match(f, 0, 0, 90, 85, 1, 58, 24, 2, ptr::null_mut(), 0, ptr::null_mut(), err.as_mut_ptr(), err.len()) };
+    let codigo = unsafe { vf_match(f, 0, 0, 90, 85, 1, 58, 24, 2, ptr::null(), ptr::null_mut(), 0, ptr::null_mut(), err.as_mut_ptr(), err.len()) };
     assert_eq!(codigo, VF_ARGUMENTO, "anchos al revés");
+    let errata = std::ffi::CString::new("normla").unwrap();
+    let codigo = unsafe { vf_match(f, 0, 0, 90, 85, 1, 24, 58, 2, errata.as_ptr(), ptr::null_mut(), 0, ptr::null_mut(), err.as_mut_ptr(), err.len()) };
+    assert_eq!(codigo, VF_ERROR, "plantilla inexistente");
+    assert!(mensaje(&err).contains("normla"), "{}", mensaje(&err));
 
     // Un buffer de error diminuto se corta sin romper el UTF-8.
     let mut chico = [0xFFu8; 4];
-    let codigo = unsafe { vf_match(ptr::null_mut(), 0, 0, 1, 1, 0, 1, 1, 1, ptr::null_mut(), 0, ptr::null_mut(), chico.as_mut_ptr(), chico.len()) };
+    let codigo = unsafe { vf_match(ptr::null_mut(), 0, 0, 1, 1, 0, 1, 1, 1, ptr::null(), ptr::null_mut(), 0, ptr::null_mut(), chico.as_mut_ptr(), chico.len()) };
     assert_eq!(codigo, VF_ARGUMENTO);
     assert!(std::str::from_utf8(CStr::from_bytes_until_nul(&chico).unwrap().to_bytes()).is_ok());
 

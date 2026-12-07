@@ -42,7 +42,7 @@ pub fn correlacion_maxima(img: &Gris, tpl: &Gris) -> Option<(f32, usize, usize)>
                 for ty in 0..tpl.alto {
                     let fila_i = &img.px[(y + ty) * img.ancho + x..][..tpl.ancho];
                     let fila_t = &t[ty * tpl.ancho..][..tpl.ancho];
-                    num += fila_i.iter().zip(fila_t).map(|(&i, &t)| i as f32 * t).sum::<f32>() as f64;
+                    num += punto(fila_i, fila_t) as f64;
                 }
                 let si = suma(&s1, x, y);
                 let varianza = (suma(&s2, x, y) - si * si / n).max(0.0);
@@ -54,6 +54,20 @@ pub fn correlacion_maxima(img: &Gris, tpl: &Gris) -> Option<(f32, usize, usize)>
         }
     }
     Some(mejor)
+}
+
+/// Producto punto de una fila. Ocho acumuladores separados dejan al compilador usar SIMD: con uno solo,
+/// el orden estricto de la suma en coma flotante lo obliga a ir píxel por píxel.
+fn punto(img: &[u8], tpl: &[f32]) -> f32 {
+    let (bloques_i, bloques_t) = (img.chunks_exact(8), tpl.chunks_exact(8));
+    let resto: f32 = bloques_i.remainder().iter().zip(bloques_t.remainder()).map(|(&i, &t)| i as f32 * t).sum();
+    let mut acc = [0f32; 8];
+    for (bi, bt) in bloques_i.zip(bloques_t) {
+        for k in 0..8 {
+            acc[k] += bi[k] as f32 * bt[k];
+        }
+    }
+    acc.iter().sum::<f32>() + resto
 }
 
 /// Mismo manejo de denominadores pequeños que OpenCV.

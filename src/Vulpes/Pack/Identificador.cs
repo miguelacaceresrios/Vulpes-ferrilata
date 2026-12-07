@@ -29,10 +29,8 @@ public sealed class Identificador(Pack pack)
             foreach (var p in s.Plantilla)
             {
                 int ancho = p.Recorte[2];
-                var encontradas = fuente.Comparar(pack.RegionDe(p), normalizar: false, ancho, ancho, 1);
-                foreach (var c in encontradas)
-                    if (c.Nombre == p.Nombre)
-                        mejor = Math.Max(mejor, c.Puntaje);
+                foreach (var c in fuente.Comparar(pack.RegionDe(p), normalizar: false, ancho, ancho, 1, p.Nombre))
+                    mejor = Math.Max(mejor, c.Puntaje);
             }
             puntajes.Add(new Puntaje(s.Nombre, mejor, s.Umbral));
         }
