@@ -33,6 +33,19 @@ public sealed class Identificador(Pack pack)
         return new Identificacion(ganadora.Pantalla, puntajes);
     }
 
+    /// <summary>Holgura bajo el umbral con la que una pantalla de gasto ya bloquea: ante la duda, no se toca.</summary>
+    public const float MargenGasto = 0.15f;
+
+    /// <summary>
+    /// Pantalla de gasto que se parece al cuadro, o null. Más estricto que <see cref="Identificar"/>: basta con
+    /// quedar a <see cref="MargenGasto"/> de su umbral, porque confundirla cuesta moneda.
+    /// </summary>
+    public string? GastoCercano(Identificacion id)
+    {
+        var gasto = pack.Config.Pantalla.Where(s => s.Gasto).Select(s => s.Nombre).ToHashSet();
+        return id.Puntajes.FirstOrDefault(p => gasto.Contains(p.Pantalla) && p.Valor >= p.Umbral - MargenGasto).Pantalla;
+    }
+
     /// <summary>Puntaje de una plantilla en su zona del cuadro actual; 0 si no cabe.</summary>
     public float PuntajeDe(Fuente fuente, PlantillaConfig p)
     {
@@ -42,12 +55,5 @@ public sealed class Identificador(Pack pack)
     }
 
     /// <summary>Pantalla que debería ser una captura según su nombre: "menu.png" o "menu_2.png" → menu.</summary>
-    public string? Esperada(string archivo)
-    {
-        string nombre = Path.GetFileNameWithoutExtension(archivo);
-        return pack.Config.Pantalla
-            .Select(s => s.Nombre)
-            .Where(n => nombre == n || nombre.StartsWith(n + "_", StringComparison.Ordinal))
-            .MaxBy(n => n.Length);
-    }
+    public string? Esperada(string archivo) => Cobertura.EtiquetaDe(archivo, pack.Config.Pantalla.Select(s => s.Nombre));
 }

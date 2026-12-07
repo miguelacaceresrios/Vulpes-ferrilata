@@ -9,14 +9,36 @@ internal sealed class Juego
 
     public static Juego Buscar(string titulo)
     {
-        nint hwnd = Win32.FindWindowW(null, titulo);
-        if (hwnd == 0)
-            throw new InvalidOperationException($"no encuentro la ventana \"{titulo}\"");
-        var juego = new Juego(hwnd);
-        if (juego.EsElevado() && !EsElevado(Win32.GetCurrentProcess()))
+        var juego = Encontrar(titulo) ?? throw new InvalidOperationException($"no encuentro la ventana \"{titulo}\"");
+        if (juego.ElevacionIncompatible)
             throw new InvalidOperationException(
                 "el juego corre como administrador y Vulpes no: Windows bloquearía las entradas. Abre ambos igual.");
         return juego;
+    }
+
+    /// <summary>La ventana con ese título, o null; no valida nada más.</summary>
+    public static Juego? Encontrar(string titulo)
+    {
+        nint hwnd = Win32.FindWindowW(null, titulo);
+        return hwnd == 0 ? null : new Juego(hwnd);
+    }
+
+    /// <summary>El juego corre elevado y Vulpes no: Windows descartaría las entradas sin avisar.</summary>
+    public bool ElevacionIncompatible => EsElevado() && !EsElevado(Win32.GetCurrentProcess());
+
+    public bool Minimizada => Win32.IsIconic(Hwnd);
+
+    public (int Ancho, int Alto) AreaCliente =>
+        Win32.GetClientRect(Hwnd, out var r) ? (r.Right, r.Bottom) : (0, 0);
+
+    /// <summary>Idioma del teclado activo en el hilo del juego (LANGID).</summary>
+    public ushort IdiomaTeclado
+    {
+        get
+        {
+            uint hilo = Win32.GetWindowThreadProcessId(Hwnd, out _);
+            return (ushort)(Win32.GetKeyboardLayout(hilo) & 0xFFFF);
+        }
     }
 
     public bool EsActiva() => Win32.GetForegroundWindow() == Hwnd && !Win32.IsIconic(Hwnd);

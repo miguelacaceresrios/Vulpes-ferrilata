@@ -1,8 +1,16 @@
 # Lo que cambia con cada parche de Limbus Company. Un cambio visual se arregla aquí, sin tocar código.
 #
 # Cada pantalla se reconoce por una o más plantillas. Una plantilla es un recorte [x, y, ancho, alto] de una
-# captura de capturas/; tools/plantillas.py la corta y la guarda en templates/<nombre>.png.
+# captura de capturas/; vulpes la corta sola y la guarda en templates/<nombre>.png.
 # Se busca en ese mismo lugar, con `margen` píxeles de holgura en cada lado.
+# Una captura cuenta como prueba de una pantalla si su nombre empieza por ella: trivia.png, trivia_2.png.
+
+# Pantallas que una run debe reconocer. vulpes check dice cuáles faltan.
+estados = [
+  "menu", "seleccion_paquete", "mapa", "panel_nodo", "seleccion_personajes", "turno_jugador",
+  "combate_en_curso", "recompensa", "recompensa_jefe", "trivia", "tienda", "tienda_confirmar",
+  "victoria", "derrota", "dungeon_completada",
+]
 
 [juego]
 titulo_ventana = "LimbusCompany"
@@ -32,3 +40,14 @@ umbral = 0.80
 nombre = "drive_radar"
 captura = "drive.png"
 recorte = [95, 215, 310, 320]
+
+# Extract (gacha): los botones Probabilities y Extraction History. Pantalla de gasto: nunca se envían entradas.
+[[pantalla]]
+nombre = "extraccion"
+umbral = 0.80
+gasto = true
+
+[[pantalla.plantilla]]
+nombre = "extraccion_botones"
+captura = "extraccion.png"
+recorte = [560, 638, 142, 112]

@@ -30,11 +30,15 @@ public sealed class PantallaConfig
 {
     public string Nombre { get; set; } = "";
     public float Umbral { get; set; }
+    /// <summary>Pantalla donde se gasta moneda: Vulpes nunca envía entradas en ella.</summary>
+    public bool Gasto { get; set; }
     public List<PlantillaConfig> Plantilla { get; set; } = [];
 }
 
 public sealed class PackToml
 {
+    /// <summary>Pantallas que una run debe reconocer; solo sirve para medir cobertura.</summary>
+    public List<string> Estados { get; set; } = [];
     public JuegoConfig Juego { get; set; } = new();
     public BusquedaConfig Busqueda { get; set; } = new();
     public List<PantallaConfig> Pantalla { get; set; } = [];

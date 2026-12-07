@@ -137,6 +137,8 @@ Método: máximo de los canales BGR → recorte de celda de 90×85 px → normal
 
 - **F8** para de inmediato, **F10** pausa y reanuda. No usar ESC (puede chocar con el juego) ni F12 (captura de Steam).
 - Antes de **cada** entrada, verificar que Limbus es la ventana activa. Si no, pausa.
+- Las pantallas con `gasto = true` en el pack (hoy `extraccion`) bloquean toda entrada, también si solo se parecen (a 0.15 del umbral). Sin el tamaño del pack no se puede comprobar, y tampoco se envía nada.
+- Una pantalla cuenta como actual solo si se repite durante 300 ms (estabilizador): las transiciones dan cuadros sueltos.
 - Al parar o pausar, soltar toda tecla o botón presionado, incluso a mitad del arrastre.
 - **Confirmar cada acción por cambio de estado, no de píxeles:** las animaciones cambian la pantalla siempre.
 - Anti-bucle: tras 5 intentos sin progreso (configurable), guardar el error y pedir ayuda.
@@ -185,6 +187,8 @@ Método: máximo de los canales BGR → recorte de celda de 90×85 px → normal
 | `vulpes run` | Corre una run (`--dry`, `--supervised`) |
 | `vulpes check` | Prueba las plantillas contra las capturas y dice cuáles fallan; corta antes las que falten |
 | `vulpes plantillas` | Vuelve a cortar todas las plantillas desde sus capturas |
+| `vulpes previo` | Revisa pack, teclas, ventana, tamaño, captura, pantalla actual e IME antes de una run, sin tocar el juego |
+| `vulpes capturar` | Con F9 guarda la pantalla del juego como captura del pack (`--como PANTALLA`, `--ahora`). Para juntar las que faltan jugando a mano |
 | `vulpes fix <nombre>` | Ajusta el recorte en `pack.toml`, corta la plantilla y la prueba. Por ahora en consola; el taller gráfico es de la fase 5 |
 | `vulpes update` | Baja la última versión sin tocar `local/` |
 

@@ -35,7 +35,8 @@ internal static unsafe partial class Win32
     public const uint MouseAbsoluto = 0x8000, MouseEscritorioVirtual = 0x4000;
     public const uint TeclaArriba = 0x2, TeclaScanCode = 0x8;
     public const uint WmHotkey = 0x0312, WmQuit = 0x0012, ModNoRepeat = 0x4000;
-    public const uint VkF8 = 0x77, VkF10 = 0x79;
+    public const uint VkF8 = 0x77, VkF9 = 0x78, VkF10 = 0x79;
+    public const uint SonidoOk = 0x40, SonidoAviso = 0x30; // MB_ICONINFORMATION, MB_ICONWARNING
 
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial nint FindWindowW(string? clase, string titulo);
@@ -103,4 +104,12 @@ internal static unsafe partial class Win32
     [LibraryImport("advapi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetTokenInformation(nint token, int clase, out int valor, int tamano, out int devuelto);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool MessageBeep(uint tipo);
+
+    /// <summary>Distribución de teclado del hilo; la palabra baja es el idioma (LANGID).</summary>
+    [LibraryImport("user32.dll")]
+    public static partial nint GetKeyboardLayout(uint hilo);
 }
