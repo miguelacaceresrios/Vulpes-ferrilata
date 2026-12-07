@@ -1,5 +1,4 @@
 ![Vulpes ferrilata: Mirror Dungeon en piloto automático](/banner.png)
-# Vulpes ferrilata
 
 Sistema ligero para Windows que completa una run de Mirror Dungeon en Limbus Company. Mira la pantalla, decide y, cuando no está seguro, pregunta.
 
