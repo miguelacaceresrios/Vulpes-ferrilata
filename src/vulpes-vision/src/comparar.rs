@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::imagen::Gris;
 
 /// Mejor coincidencia de una plantilla dentro de una imagen.
@@ -7,8 +9,9 @@ pub struct Coincidencia {
     /// Esquina superior izquierda de la plantilla, en píxeles de la imagen.
     pub x: usize,
     pub y: usize,
-    /// Ancho de la plantilla escalada que dio el puntaje.
+    /// Tamaño de la plantilla escalada que dio el puntaje.
     pub ancho: usize,
+    pub alto: usize,
 }
 
 /// Correlación normalizada de media cero (`TM_CCOEFF_NORMED`): devuelve el máximo sobre todas
@@ -82,24 +85,47 @@ fn integrales(img: &Gris) -> (Vec<f64>, Vec<f64>) {
     (s1, s2)
 }
 
-/// Prueba la plantilla reducida a cada ancho de `anchos` y devuelve la mejor coincidencia.
-/// Solo cuentan los tamaños estrictamente menores que la imagen, como en la referencia de Python.
-pub fn mejor_escala(img: &Gris, tpl: &Gris, anchos: impl IntoIterator<Item = usize>) -> Option<Coincidencia> {
-    let mut mejor: Option<Coincidencia> = None;
-    for ancho in anchos {
-        let f = ancho as f64 / tpl.ancho as f64;
-        if f > 1.0 {
-            continue;
-        }
-        let k = tpl.reducir(f);
-        if k.alto >= img.alto || k.ancho >= img.ancho {
-            continue;
-        }
-        if let Some((puntaje, x, y)) = correlacion_maxima(img, &k)
-            && mejor.is_none_or(|m| puntaje > m.puntaje)
-        {
-            mejor = Some(Coincidencia { puntaje, x, y, ancho: k.ancho });
-        }
+/// Plantilla con sus versiones reducidas en caché: se escala una vez por ancho, no en cada búsqueda.
+#[derive(Debug)]
+pub struct Plantilla {
+    pub nombre: String,
+    original: Gris,
+    reducidas: HashMap<usize, Option<Gris>>,
+}
+
+impl Plantilla {
+    pub fn nueva(nombre: impl Into<String>, original: Gris) -> Plantilla {
+        Plantilla { nombre: nombre.into(), original, reducidas: HashMap::new() }
     }
-    mejor
+
+    pub fn ancho(&self) -> usize {
+        self.original.ancho
+    }
+
+    /// `None` si `ancho` supera al original: ampliar no está implementado.
+    fn reducida(&mut self, ancho: usize) -> Option<&Gris> {
+        let original = &self.original;
+        self.reducidas
+            .entry(ancho)
+            .or_insert_with(|| (ancho <= original.ancho).then(|| original.reducir(ancho as f64 / original.ancho as f64)))
+            .as_ref()
+    }
+
+    /// Prueba la plantilla reducida a cada ancho de `anchos` y devuelve la mejor coincidencia.
+    /// Solo cuentan los tamaños estrictamente menores que la imagen, como en la referencia de Python.
+    pub fn mejor_escala(&mut self, img: &Gris, anchos: impl IntoIterator<Item = usize>) -> Option<Coincidencia> {
+        let mut mejor: Option<Coincidencia> = None;
+        for ancho in anchos {
+            let Some(k) = self.reducida(ancho) else { continue };
+            if k.alto >= img.alto || k.ancho >= img.ancho {
+                continue;
+            }
+            if let Some((puntaje, x, y)) = correlacion_maxima(img, k)
+                && mejor.is_none_or(|m| puntaje > m.puntaje)
+            {
+                mejor = Some(Coincidencia { puntaje, x, y, ancho: k.ancho, alto: k.alto });
+            }
+        }
+        mejor
+    }
 }

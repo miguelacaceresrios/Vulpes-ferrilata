@@ -1,6 +1,58 @@
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, BufWriter};
 use std::path::Path;
+
+/// Cuadro en color RGB de 8 bits, más su versión gris para comparar.
+#[derive(Clone, Debug)]
+pub struct Cuadro {
+    pub rgb: Vec<u8>,
+    pub gris: Gris,
+}
+
+impl Cuadro {
+    /// Carga un PNG de cualquier tipo de color como RGB de 8 bits; el alfa se ignora.
+    pub fn cargar_png(ruta: &Path) -> Result<Cuadro, String> {
+        let error = |e: &dyn std::fmt::Display| format!("{}: {e}", ruta.display());
+        let archivo = File::open(ruta).map_err(|e| error(&e))?;
+        let mut dec = png::Decoder::new(BufReader::new(archivo));
+        dec.set_transformations(png::Transformations::normalize_to_color8());
+        let mut lector = dec.read_info().map_err(|e| error(&e))?;
+        let mut buf = vec![0; lector.output_buffer_size().ok_or_else(|| error(&"PNG demasiado grande"))?];
+        let info = lector.next_frame(&mut buf).map_err(|e| error(&e))?;
+
+        let canales = info.color_type.samples();
+        let es_gris = matches!(info.color_type, png::ColorType::Grayscale | png::ColorType::GrayscaleAlpha);
+        let (ancho, alto) = (info.width as usize, info.height as usize);
+        let mut rgb = Vec::with_capacity(ancho * alto * 3);
+        for fila in buf[..info.buffer_size()].chunks_exact(info.line_size) {
+            for p in fila[..ancho * canales].chunks_exact(canales) {
+                if es_gris {
+                    rgb.extend_from_slice(&[p[0]; 3]);
+                } else {
+                    rgb.extend_from_slice(&p[..3]);
+                }
+            }
+        }
+        // Máximo de los canales: la referencia lo usa para que el color del icono no importe.
+        let px = rgb.chunks_exact(3).map(|p| p[0].max(p[1]).max(p[2])).collect();
+        Ok(Cuadro { rgb, gris: Gris { ancho, alto, px } })
+    }
+
+    pub fn guardar_png(&self, ruta: &Path) -> Result<(), String> {
+        guardar(ruta, self.gris.ancho, self.gris.alto, png::ColorType::Rgb, &self.rgb)
+    }
+}
+
+fn guardar(ruta: &Path, ancho: usize, alto: usize, color: png::ColorType, datos: &[u8]) -> Result<(), String> {
+    let error = |e: &dyn std::fmt::Display| format!("{}: {e}", ruta.display());
+    let archivo = File::create(ruta).map_err(|e| error(&e))?;
+    let mut enc = png::Encoder::new(BufWriter::new(archivo), ancho as u32, alto as u32);
+    enc.set_color(color);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut escritor = enc.write_header().map_err(|e| error(&e))?;
+    escritor.write_image_data(datos).map_err(|e| error(&e))?;
+    escritor.finish().map_err(|e| error(&e))
+}
 
 /// Imagen de un canal, 8 bits, fila por fila.
 #[derive(Clone, Debug)]
@@ -15,28 +67,13 @@ impl Gris {
         self.px[y * self.ancho + x]
     }
 
-    /// Carga un PNG y se queda con el máximo de los canales de color (el alfa se ignora).
+    /// Carga un PNG y se queda con el máximo de los canales de color.
     pub fn cargar_png(ruta: &Path) -> Result<Gris, String> {
-        let archivo = File::open(ruta).map_err(|e| format!("{}: {e}", ruta.display()))?;
-        let mut dec = png::Decoder::new(BufReader::new(archivo));
-        dec.set_transformations(png::Transformations::normalize_to_color8());
-        let mut lector = dec.read_info().map_err(|e| format!("{}: {e}", ruta.display()))?;
-        let mut buf = vec![0; lector.output_buffer_size().ok_or("PNG demasiado grande")?];
-        let info = lector.next_frame(&mut buf).map_err(|e| format!("{}: {e}", ruta.display()))?;
+        Cuadro::cargar_png(ruta).map(|c| c.gris)
+    }
 
-        let canales = info.color_type.samples();
-        let color = match info.color_type {
-            png::ColorType::GrayscaleAlpha | png::ColorType::Rgba => canales - 1,
-            _ => canales,
-        };
-        let (ancho, alto) = (info.width as usize, info.height as usize);
-        let mut px = Vec::with_capacity(ancho * alto);
-        for fila in buf[..info.buffer_size()].chunks_exact(info.line_size) {
-            for p in fila[..ancho * canales].chunks_exact(canales) {
-                px.push(*p[..color].iter().max().unwrap());
-            }
-        }
-        Ok(Gris { ancho, alto, px })
+    pub fn guardar_png(&self, ruta: &Path) -> Result<(), String> {
+        guardar(ruta, self.ancho, self.alto, png::ColorType::Grayscale, &self.px)
     }
 
     /// Copia el rectángulo [x0, x1) × [y0, y1).
