@@ -174,7 +174,8 @@ Método: máximo de los canales BGR → recorte de celda de 90×85 px → normal
 | Naranja | NECESITA AYUDA |
 | Azul | CALIBRANDO |
 
-- **Formas rectas. Nada de pastillas, chips redondeados ni puntitos tipo "· online".**
+- **Minimalista, cómoda, de tonos rosa suaves.** Esquinas suaves de 6 a 10 px. **Nada de pastillas, chips ni puntitos tipo "· online".** Sin ilustraciones: solo color, tipografía y espacio.
+- El estado nunca va solo en el color: siempre lleva la palabra.
 - La franja no roba foco (`WS_EX_NOACTIVATE`) ni sale en la captura (`WDA_EXCLUDEFROMCAPTURE`).
 
 ## 8. Comandos previstos
