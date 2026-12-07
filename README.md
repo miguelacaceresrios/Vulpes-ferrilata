@@ -1,2 +1,1 @@
-# contenido-de-estudio
-cards con info 
+Vulpes ferrilata
