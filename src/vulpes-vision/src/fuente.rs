@@ -44,8 +44,8 @@ pub struct Region {
 }
 
 impl Fuente {
-    /// `origen`: `ventana:<título exacto>` para capturar en vivo, o una carpeta cuyos PNG se recorren en
-    /// orden de nombre. `plantillas`: carpeta de PNG; cada archivo es una plantilla que se llama como el
+    /// `origen`: `ventana:<título exacto>` para capturar en vivo, un PNG suelto, o una carpeta cuyos PNG se
+    /// recorren en orden de nombre. `plantillas`: carpeta de PNG; cada archivo es una plantilla que se llama como el
     /// archivo sin extensión.
     pub fn abrir(origen: &str, plantillas: Option<&Path>) -> Result<Fuente, String> {
         let plantillas = match plantillas {
@@ -56,7 +56,7 @@ impl Fuente {
             Some(titulo) => Origen::Ventana(Ventana::abrir(titulo)?),
             None => {
                 let dir = Path::new(origen);
-                let archivos = pngs(dir)?;
+                let archivos = if dir.is_file() { vec![dir.to_path_buf()] } else { pngs(dir)? };
                 if archivos.is_empty() {
                     return Err(format!("{}: no hay PNG", dir.display()));
                 }
@@ -93,6 +93,13 @@ impl Fuente {
 
     /// Busca todas las plantillas en `region` del cuadro actual. Ordenado de mayor a menor puntaje;
     /// las plantillas que no caben a ningún ancho no aparecen.
+    /// Guarda en color una región del cuadro actual. Las plantillas cargadas no cambian: para probar una
+    /// plantilla recién guardada hay que abrir otra fuente.
+    pub fn guardar_region(&self, region: Region, ruta: &Path) -> Result<(), String> {
+        let cuadro = self.cuadro.as_ref().ok_or("no hay cuadro: llama primero a capturar")?;
+        cuadro.guardar_recorte_png(ruta, region.x, region.y, region.ancho, region.alto)
+    }
+
     pub fn comparar(
         &mut self,
         region: Region,

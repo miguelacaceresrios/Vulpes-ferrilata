@@ -14,12 +14,16 @@ internal static class Program
     {
         // Sin esto, con escalado de Windows distinto de 100 % las coordenadas de pantalla saldrían virtualizadas.
         Win32.SetProcessDpiAwarenessContext(-4); // PER_MONITOR_AWARE_V2
+        // Sin esto, las tildes salen rotas en consolas con otra página de códigos (Git Bash, cmd antiguo).
+        Console.OutputEncoding = System.Text.Encoding.UTF8;
         try
         {
             return args switch
             {
                 ["run", "--dry", .. var resto] => RunDry(resto),
                 ["check", .. var resto] => Check(resto),
+                ["plantillas", .. var resto] => Taller.Plantillas(Pack.Pack.Cargar(CarpetaPack(resto.ToList()))),
+                ["fix", .. var resto] => FixConPack(resto.ToList()),
                 ["paso", .. var resto] => Paso(resto),
                 _ => Uso(),
             };
@@ -52,6 +56,9 @@ internal static class Program
             uso:
               vulpes run --dry [--cuadros N]
               vulpes check
+              vulpes plantillas         (vuelve a cortar todas)
+              vulpes fix NOMBRE [--recorte X Y ANCHO ALTO] [--captura ARCHIVO] [--pantalla PANTALLA]
+              opciones de check, plantillas y fix: --pack CARPETA (packs/limbus)
               vulpes paso ver
               vulpes paso clic X Y      (píxeles de la captura)
               vulpes paso tecla W|A|S|D|P
@@ -65,7 +72,7 @@ internal static class Program
     private static int RunDry(string[] resto)
     {
         int cuadros = resto is ["--cuadros", var n] && int.TryParse(n, out int v) && v > 0 ? v : 10;
-        var pack = Pack.Pack.Cargar(PackPorDefecto);
+        var pack = CargarPack([]);
         var identificador = new Identificador(pack);
         string titulo = pack.Config.Juego.TituloVentana;
         Directory.CreateDirectory(CarpetaCapturas);
@@ -93,15 +100,8 @@ internal static class Program
     /// <summary>Identifica cada captura del pack y compara con la pantalla que indica su nombre.</summary>
     private static int Check(string[] resto)
     {
-        var pack = Pack.Pack.Cargar(resto is ["--pack", var p] ? p : PackPorDefecto);
+        var pack = CargarPack(resto);
         var identificador = new Identificador(pack);
-        var faltan = pack.Config.Pantalla.SelectMany(s => s.Plantilla)
-            .Where(p => !File.Exists(Path.Combine(pack.Plantillas, p.Nombre + ".png"))).Select(p => p.Nombre).ToList();
-        if (faltan.Count > 0)
-        {
-            Console.Error.WriteLine($"faltan plantillas: {string.Join(", ", faltan)}. Genéralas con: python tools/plantillas.py");
-            return 2;
-        }
 
         // Fuente.Carpeta recorre los PNG en orden de nombre, igual que este listado.
         var archivos = Directory.GetFiles(pack.Capturas, "*.png").Select(Path.GetFileName).Order(StringComparer.Ordinal).ToList();
@@ -126,6 +126,34 @@ internal static class Program
         }
         Console.WriteLine($"\n{revisadas} capturas revisadas, {fallos} con fallo");
         return fallos == 0 ? 0 : 1;
+    }
+
+    /// <summary>Carga el pack (--pack CARPETA o packs/limbus) y corta las plantillas que falten o estén viejas.</summary>
+    private static Pack.Pack CargarPack(string[] resto)
+    {
+        var pack = Pack.Pack.Cargar(CarpetaPack(resto.ToList()));
+        var cortadas = Cortador.Cortar(pack);
+        if (cortadas.Count > 0)
+            Console.WriteLine($"plantillas cortadas: {string.Join(", ", cortadas)}\n");
+        return pack;
+    }
+
+    private static int FixConPack(List<string> opciones)
+    {
+        string carpeta = CarpetaPack(opciones);
+        return Taller.Fix(carpeta, opciones);
+    }
+
+    private static string CarpetaPack(List<string> opciones)
+    {
+        int i = opciones.IndexOf("--pack");
+        if (i < 0)
+            return PackPorDefecto;
+        if (i + 1 >= opciones.Count)
+            throw new ArgumentException("--pack necesita una carpeta");
+        string carpeta = opciones[i + 1];
+        opciones.RemoveRange(i, 2);
+        return carpeta;
     }
 
     private static string Resumen(Identificacion id) =>

@@ -3,7 +3,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Vulpes.Vision;
 
-/// <summary>Las cuatro funciones de vulpes_vision.dll. Contrato en src/vulpes-vision/src/ffi.rs.</summary>
+/// <summary>Las funciones de vulpes_vision.dll. Contrato en src/vulpes-vision/src/ffi.rs.</summary>
 internal static unsafe partial class Nativo
 {
     private const string Dll = "vulpes_vision";
@@ -22,6 +22,9 @@ internal static unsafe partial class Nativo
     public static partial int vf_match(
         FuenteHandle fuente, int x, int y, int ancho, int alto, int normalizar, int anchoMin, int anchoMax, int paso,
         string? plantilla, VfResultado* resultados, nuint capacidad, out nuint cuantos, byte* err, nuint errLen);
+
+    [LibraryImport(Dll, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int vf_save_region(FuenteHandle fuente, int x, int y, int ancho, int alto, string ruta, byte* err, nuint errLen);
 
     [LibraryImport(Dll)]
     public static partial int vf_close(nint fuente);

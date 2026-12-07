@@ -1,4 +1,4 @@
-//! Las cuatro funciones que ve C#. Reglas del borde:
+//! Las funciones que ve C#. Reglas del borde:
 //! - Todas devuelven un código entero (`VF_OK` = 0) y, si fallan, dejan el texto del error en `err`.
 //! - Los textos entran como UTF-8 terminado en NUL.
 //! - Los buffers de salida los reserva C#. La fuente la reserva Rust y solo la libera `vf_close`.
@@ -86,7 +86,8 @@ unsafe fn fuente<'a>(p: *mut Fuente) -> Result<&'a mut Fuente, Fallo> {
     unsafe { p.as_mut() }.ok_or_else(|| argumento("fuente nula"))
 }
 
-/// Abre una fuente: `capturas` es una carpeta de PNG o `ventana:<título exacto>` para capturar en vivo.
+/// Abre una fuente: `capturas` es una carpeta de PNG, un PNG suelto o `ventana:<título exacto>` para
+/// capturar en vivo.
 /// `plantillas` puede ser nulo (sin plantillas).
 /// En éxito escribe la fuente en `*salida`; libérala con `vf_close`.
 #[unsafe(no_mangle)]
@@ -195,6 +196,31 @@ pub unsafe extern "C" fn vf_match(
         if let Some(c) = unsafe { cuantos.as_mut() } {
             *c = encontrados.len();
         }
+        Ok(VF_OK)
+    })
+}
+
+/// Guarda en color la región (`x`, `y`, `ancho`, `alto`) del cuadro actual como PNG en `ruta`. Sirve para
+/// cortar plantillas sin que los píxeles salgan de Rust.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_save_region(
+    fuente_ptr: *mut Fuente,
+    x: i32,
+    y: i32,
+    ancho: i32,
+    alto: i32,
+    ruta: *const c_char,
+    err: *mut u8,
+    err_len: usize,
+) -> i32 {
+    proteger(err, err_len, || {
+        let f = unsafe { fuente(fuente_ptr) }?;
+        let ruta = unsafe { texto(ruta, "ruta") }?.ok_or_else(|| argumento("ruta nula"))?;
+        if x < 0 || y < 0 || ancho <= 0 || alto <= 0 {
+            return Err(argumento(format!("región inválida {x},{y} {ancho}x{alto}")));
+        }
+        let region = Region { x: x as usize, y: y as usize, ancho: ancho as usize, alto: alto as usize };
+        f.guardar_region(region, Path::new(ruta)).map_err(|e| (VF_ERROR, e))?;
         Ok(VF_OK)
     })
 }

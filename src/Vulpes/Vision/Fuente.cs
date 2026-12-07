@@ -20,7 +20,7 @@ public sealed unsafe class Fuente : IDisposable
 
     private Fuente(FuenteHandle handle) => _handle = handle;
 
-    /// <summary>Abre una carpeta de PNG.</summary>
+    /// <summary>Abre una carpeta de PNG o un PNG suelto.</summary>
     public static Fuente Carpeta(string carpeta, string? plantillas = null) => Abrir(carpeta, plantillas);
 
     /// <summary>Captura en vivo la ventana con ese título exacto.</summary>
@@ -79,6 +79,16 @@ public sealed unsafe class Fuente : IDisposable
                 lista.Add(new Coincidencia(Texto(nombre, Nativo.NombreMax), v.Puntaje, v.X, v.Y, v.Escala));
         }
         return lista;
+    }
+
+    /// <summary>Guarda en color una región del cuadro actual como PNG.</summary>
+    public void GuardarRegion(Region r, string ruta)
+    {
+        byte* err = stackalloc byte[ErrorMax];
+        err[0] = 0;
+        int codigo = Nativo.vf_save_region(_handle, r.X, r.Y, r.Ancho, r.Alto, ruta, err, ErrorMax);
+        if (codigo != Nativo.Ok)
+            throw new VisionException(codigo, Texto(err, ErrorMax));
     }
 
     public void Dispose() => _handle.Dispose();

@@ -50,8 +50,21 @@ public sealed class Pack
     public required string Carpeta { get; init; }
     public required PackToml Config { get; init; }
 
+    public string Archivo => Path.Combine(Carpeta, "pack.toml");
     public string Capturas => Path.Combine(Carpeta, "capturas");
     public string Plantillas => Path.Combine(Carpeta, "templates");
+
+    public string RutaPlantilla(PlantillaConfig p) => Path.Combine(Plantillas, p.Nombre + ".png");
+    public string RutaCaptura(PlantillaConfig p) => Path.Combine(Capturas, p.Captura);
+    public static Region RecorteDe(PlantillaConfig p) => new(p.Recorte[0], p.Recorte[1], p.Recorte[2], p.Recorte[3]);
+
+    public IEnumerable<PlantillaConfig> TodasLasPlantillas => Config.Pantalla.SelectMany(s => s.Plantilla);
+
+    public PlantillaConfig? BuscarPlantilla(string nombre) => TodasLasPlantillas.FirstOrDefault(p => p.Nombre == nombre);
+
+    public PantallaConfig PantallaDe(PlantillaConfig p) => Config.Pantalla.First(s => s.Plantilla.Contains(p));
+
+    public bool EsDelTamano(int ancho, int alto) => ancho == Config.Juego.Ancho && alto == Config.Juego.Alto;
 
     public static Pack Cargar(string carpeta)
     {

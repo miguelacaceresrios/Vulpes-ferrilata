@@ -78,7 +78,7 @@ En `derrota`: parar y avisar.
 
 **Plan B:** si el comparador de Rust no cumple la fase 1, todo en C# con OpenCvSharp.
 
-Por verificar: que las librerías elegidas (TOML, Avalonia) publiquen sin advertencias de AOT.
+Verificado: Tomlyn 2.11.1 con generación de código publica en AOT sin advertencias (+839 KB). Por verificar: Avalonia.
 
 ### Estructura
 
@@ -101,13 +101,14 @@ Un cambio visual del juego se arregla en `packs/`, sin tocar código. Un cambio 
 
 ### Frontera C# / Rust
 
-Cuatro funciones, ABI C, código de retorno entero (0 = bien) y buffer para el texto del error:
+Cinco funciones, ABI C, código de retorno entero (0 = bien) y buffer para el texto del error:
 
 | Función | Hace |
 |---|---|
-| `vf_open` | Abre una fuente: la ventana del juego **o una carpeta de capturas** |
+| `vf_open` | Abre una fuente: la ventana del juego, **una carpeta de capturas** o un PNG suelto |
 | `vf_capture` | Toma un cuadro, lo normaliza y opcionalmente lo guarda como PNG |
-| `vf_match` | Busca plantillas en una región; devuelve nombre, puntaje, x, y, escala |
+| `vf_match` | Busca plantillas en una región, todas o una por nombre; devuelve nombre, puntaje, x, y, escala |
+| `vf_save_region` | Guarda una región del cuadro como PNG en color: así se cortan plantillas sin Python |
 | `vf_close` | Libera la fuente |
 
 - Los píxeles se quedan en Rust. Para mostrar o guardar una imagen, C# usa el PNG de `vf_capture`.
@@ -181,8 +182,9 @@ Método: máximo de los canales BGR → recorte de celda de 90×85 px → normal
 | Comando | Hace |
 |---|---|
 | `vulpes run` | Corre una run (`--dry`, `--supervised`) |
-| `vulpes check` | Prueba las plantillas contra las capturas y dice cuáles fallan |
-| `vulpes fix <nombre>` | Abre el taller para rehacer una plantilla |
+| `vulpes check` | Prueba las plantillas contra las capturas y dice cuáles fallan; corta antes las que falten |
+| `vulpes plantillas` | Vuelve a cortar todas las plantillas desde sus capturas |
+| `vulpes fix <nombre>` | Ajusta el recorte en `pack.toml`, corta la plantilla y la prueba. Por ahora en consola; el taller gráfico es de la fase 5 |
 | `vulpes update` | Baja la última versión sin tocar `local/` |
 
 ## 9. Fases

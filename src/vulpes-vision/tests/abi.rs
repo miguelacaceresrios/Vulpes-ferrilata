@@ -1,4 +1,4 @@
-//! Usa solo las cuatro funciones exportadas, como lo hará C#.
+//! Usa solo las funciones exportadas, como lo hará C#.
 
 mod comun;
 
@@ -162,4 +162,33 @@ fn los_errores_vuelven_como_codigo_y_texto() {
 
     assert_eq!(unsafe { vf_close(f) }, VF_OK);
     assert_eq!(unsafe { vf_close(ptr::null_mut()) }, VF_OK);
+}
+
+#[test]
+fn una_region_guardada_se_encuentra_a_si_misma() {
+    let tmp = Temporal::nueva("region");
+    let f = abrir(&tmp);
+    let mut err = [0u8; 256];
+    unsafe { vf_capture(f, ptr::null(), ptr::null_mut(), ptr::null_mut(), err.as_mut_ptr(), err.len()) };
+
+    let nuevas = tmp.0.join("nuevas");
+    std::fs::create_dir_all(&nuevas).unwrap();
+    let ruta = nuevas.join("corte.png");
+    let codigo = unsafe { vf_save_region(f, 820, 350, 70, 60, c(&ruta).as_ptr(), err.as_mut_ptr(), err.len()) };
+    assert_eq!(codigo, VF_OK, "{}", mensaje(&err));
+
+    // Mismos píxeles que el cuadro, en color.
+    let corte = Cuadro::cargar_png(&ruta).unwrap();
+    let mapa = Cuadro::cargar_png(&comun::capturas().join("mapa.png")).unwrap();
+    assert_eq!((corte.gris.ancho, corte.gris.alto), (70, 60));
+    for y in 0..60 {
+        let fila = ((350 + y) * mapa.gris.ancho + 820) * 3;
+        assert_eq!(&corte.rgb[y * 210..(y + 1) * 210], &mapa.rgb[fila..fila + 210]);
+    }
+
+    let fuera = unsafe { vf_save_region(f, 1550, 800, 70, 60, c(&ruta).as_ptr(), err.as_mut_ptr(), err.len()) };
+    assert_eq!(fuera, VF_ERROR, "región fuera del cuadro");
+    let nula = unsafe { vf_save_region(f, 0, 0, 70, 60, ptr::null(), err.as_mut_ptr(), err.len()) };
+    assert_eq!(nula, VF_ARGUMENTO);
+    assert_eq!(unsafe { vf_close(f) }, VF_OK);
 }

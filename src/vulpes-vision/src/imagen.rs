@@ -41,6 +41,19 @@ impl Cuadro {
     pub fn guardar_png(&self, ruta: &Path) -> Result<(), String> {
         guardar(ruta, self.gris.ancho, self.gris.alto, png::ColorType::Rgb, &self.rgb)
     }
+
+    /// Guarda en color el rectángulo de `ancho` × `alto` que empieza en (`x`, `y`).
+    pub fn guardar_recorte_png(&self, ruta: &Path, x: usize, y: usize, ancho: usize, alto: usize) -> Result<(), String> {
+        let (w, h) = (self.gris.ancho, self.gris.alto);
+        if ancho == 0 || alto == 0 || x + ancho > w || y + alto > h {
+            return Err(format!("recorte {x},{y} {ancho}x{alto} fuera del cuadro {w}x{h}"));
+        }
+        let mut rgb = Vec::with_capacity(ancho * alto * 3);
+        for fila in y..y + alto {
+            rgb.extend_from_slice(&self.rgb[(fila * w + x) * 3..(fila * w + x + ancho) * 3]);
+        }
+        guardar(ruta, ancho, alto, png::ColorType::Rgb, &rgb)
+    }
 }
 
 fn guardar(ruta: &Path, ancho: usize, alto: usize, color: png::ColorType, datos: &[u8]) -> Result<(), String> {

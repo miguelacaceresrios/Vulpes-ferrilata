@@ -25,18 +25,20 @@ public sealed class Identificador(Pack pack)
         var puntajes = new List<Puntaje>();
         foreach (var s in pack.Config.Pantalla)
         {
-            float mejor = 0;
-            foreach (var p in s.Plantilla)
-            {
-                int ancho = p.Recorte[2];
-                foreach (var c in fuente.Comparar(pack.RegionDe(p), normalizar: false, ancho, ancho, 1, p.Nombre))
-                    mejor = Math.Max(mejor, c.Puntaje);
-            }
+            float mejor = s.Plantilla.Max(p => PuntajeDe(fuente, p));
             puntajes.Add(new Puntaje(s.Nombre, mejor, s.Umbral));
         }
         puntajes.Sort((a, b) => b.Valor.CompareTo(a.Valor));
         var ganadora = puntajes.FirstOrDefault(p => p.Supera);
         return new Identificacion(ganadora.Pantalla, puntajes);
+    }
+
+    /// <summary>Puntaje de una plantilla en su zona del cuadro actual; 0 si no cabe.</summary>
+    public float PuntajeDe(Fuente fuente, PlantillaConfig p)
+    {
+        int ancho = p.Recorte[2];
+        var encontradas = fuente.Comparar(pack.RegionDe(p), normalizar: false, ancho, ancho, 1, p.Nombre);
+        return encontradas.Count > 0 ? encontradas[0].Puntaje : 0;
     }
 
     /// <summary>Pantalla que debería ser una captura según su nombre: "menu.png" o "menu_2.png" → menu.</summary>
