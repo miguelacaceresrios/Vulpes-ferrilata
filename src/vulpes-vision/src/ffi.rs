@@ -86,7 +86,8 @@ unsafe fn fuente<'a>(p: *mut Fuente) -> Result<&'a mut Fuente, Fallo> {
     unsafe { p.as_mut() }.ok_or_else(|| argumento("fuente nula"))
 }
 
-/// Abre una carpeta de capturas. `plantillas` puede ser nulo (sin plantillas).
+/// Abre una fuente: `capturas` es una carpeta de PNG o `ventana:<título exacto>` para capturar en vivo.
+/// `plantillas` puede ser nulo (sin plantillas).
 /// En éxito escribe la fuente en `*salida`; libérala con `vf_close`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vf_open(
@@ -102,7 +103,7 @@ pub unsafe extern "C" fn vf_open(
         }
         let capturas = unsafe { texto(capturas, "capturas") }?.ok_or_else(|| argumento("capturas nulo"))?;
         let plantillas = unsafe { texto(plantillas, "plantillas") }?;
-        let f = Fuente::abrir_carpeta(Path::new(capturas), plantillas.map(Path::new)).map_err(|e| (VF_ERROR, e))?;
+        let f = Fuente::abrir(capturas, plantillas.map(Path::new)).map_err(|e| (VF_ERROR, e))?;
         // SAFETY: comprobado no nulo arriba.
         unsafe { *salida = Box::into_raw(Box::new(f)) };
         Ok(VF_OK)
@@ -110,7 +111,7 @@ pub unsafe extern "C" fn vf_open(
 }
 
 /// Toma el siguiente cuadro. Si `guardar` no es nulo, lo escribe como PNG en esa ruta.
-/// `ancho` y `alto` pueden ser nulos. Devuelve `VF_FIN` cuando no quedan cuadros.
+/// `ancho` y `alto` pueden ser nulos. Devuelve `VF_FIN` cuando una carpeta no tiene más cuadros.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vf_capture(
     fuente_ptr: *mut Fuente,

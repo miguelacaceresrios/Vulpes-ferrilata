@@ -1,12 +1,24 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use crate::captura::Ventana;
 use crate::comparar::{Coincidencia, Plantilla};
 use crate::imagen::Cuadro;
 
-/// De dónde salen los cuadros. Por ahora solo una carpeta de PNG; la ventana del juego llega en la fase 2.
+/// Prefijo de `vf_open` para capturar una ventana en vivo en lugar de leer una carpeta.
+pub const PREFIJO_VENTANA: &str = "ventana:";
+
+/// Cuánto espera `capturar` un cuadro nuevo de la ventana antes de repetir el último.
+const ESPERA_CUADRO: Duration = Duration::from_millis(500);
+
+enum Origen {
+    Carpeta { archivos: Vec<PathBuf>, siguiente: usize },
+    Ventana(Ventana),
+}
+
+/// De dónde salen los cuadros: una carpeta de PNG o la ventana del juego en vivo.
 pub struct Fuente {
-    archivos: Vec<PathBuf>,
-    siguiente: usize,
+    origen: Origen,
     cuadro: Option<Cuadro>,
     plantillas: Vec<Plantilla>,
 }
@@ -32,33 +44,46 @@ pub struct Region {
 }
 
 impl Fuente {
-    /// `capturas`: carpeta cuyos PNG se recorren en orden de nombre.
-    /// `plantillas`: carpeta de PNG; cada archivo es una plantilla que se llama como el archivo sin extensión.
-    pub fn abrir_carpeta(capturas: &Path, plantillas: Option<&Path>) -> Result<Fuente, String> {
-        let archivos = pngs(capturas)?;
-        if archivos.is_empty() {
-            return Err(format!("{}: no hay PNG", capturas.display()));
-        }
+    /// `origen`: `ventana:<título exacto>` para capturar en vivo, o una carpeta cuyos PNG se recorren en
+    /// orden de nombre. `plantillas`: carpeta de PNG; cada archivo es una plantilla que se llama como el
+    /// archivo sin extensión.
+    pub fn abrir(origen: &str, plantillas: Option<&Path>) -> Result<Fuente, String> {
         let plantillas = match plantillas {
-            Some(dir) => pngs(dir)?
-                .iter()
-                .map(|ruta| {
-                    let nombre = ruta.file_stem().unwrap().to_string_lossy().into_owned();
-                    Cuadro::cargar_png(ruta).map(|c| Plantilla::nueva(nombre, c.gris))
-                })
-                .collect::<Result<_, _>>()?,
+            Some(dir) => cargar_plantillas(dir)?,
             None => Vec::new(),
         };
-        Ok(Fuente { archivos, siguiente: 0, cuadro: None, plantillas })
+        let origen = match origen.strip_prefix(PREFIJO_VENTANA) {
+            Some(titulo) => Origen::Ventana(Ventana::abrir(titulo)?),
+            None => {
+                let dir = Path::new(origen);
+                let archivos = pngs(dir)?;
+                if archivos.is_empty() {
+                    return Err(format!("{}: no hay PNG", dir.display()));
+                }
+                Origen::Carpeta { archivos, siguiente: 0 }
+            }
+        };
+        Ok(Fuente { origen, cuadro: None, plantillas })
     }
 
-    /// Avanza al siguiente cuadro. `None` cuando la carpeta se acabó.
+    pub fn abrir_carpeta(capturas: &Path, plantillas: Option<&Path>) -> Result<Fuente, String> {
+        let origen = capturas.to_str().ok_or_else(|| format!("{}: ruta no es UTF-8", capturas.display()))?;
+        Fuente::abrir(origen, plantillas)
+    }
+
+    /// Avanza al siguiente cuadro. `None` cuando la carpeta se acabó; una ventana nunca se acaba.
     pub fn capturar(&mut self) -> Result<Option<&Cuadro>, String> {
-        let Some(ruta) = self.archivos.get(self.siguiente) else {
-            return Ok(None);
+        let cuadro = match &mut self.origen {
+            Origen::Carpeta { archivos, siguiente } => {
+                let Some(ruta) = archivos.get(*siguiente) else {
+                    return Ok(None);
+                };
+                let cuadro = Cuadro::cargar_png(ruta)?;
+                *siguiente += 1;
+                cuadro
+            }
+            Origen::Ventana(v) => v.capturar(ESPERA_CUADRO)?,
         };
-        let cuadro = Cuadro::cargar_png(ruta)?;
-        self.siguiente += 1;
         Ok(Some(self.cuadro.insert(cuadro)))
     }
 
@@ -105,6 +130,16 @@ impl Fuente {
         resultados.sort_by(|a, b| b.puntaje.total_cmp(&a.puntaje));
         Ok(resultados)
     }
+}
+
+fn cargar_plantillas(dir: &Path) -> Result<Vec<Plantilla>, String> {
+    pngs(dir)?
+        .iter()
+        .map(|ruta| {
+            let nombre = ruta.file_stem().unwrap().to_string_lossy().into_owned();
+            Cuadro::cargar_png(ruta).map(|c| Plantilla::nueva(nombre, c.gris))
+        })
+        .collect()
 }
 
 fn pngs(dir: &Path) -> Result<Vec<PathBuf>, String> {

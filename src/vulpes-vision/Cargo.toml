@@ -9,6 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 png = "0.18.1"
+windows-capture = "2.0.1"
 
 [profile.release]
 # No usar panic = "abort": anularía el catch_unwind de las funciones exportadas.
