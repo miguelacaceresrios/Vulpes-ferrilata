@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Vulpes.Control;
 using Vulpes.Vision;
 
 namespace Vulpes;
@@ -7,14 +8,18 @@ internal static class Program
 {
     // Título de la ventana de Limbus en Windows. Pasará a pack.toml en el bloque 2.
     private const string TituloJuego = "LimbusCompany";
+    private static readonly string CarpetaCapturas = Path.Combine("local", "logs", "screenshots");
 
     private static int Main(string[] args)
     {
+        // Sin esto, con escalado de Windows distinto de 100 % las coordenadas de pantalla saldrían virtualizadas.
+        Win32.SetProcessDpiAwarenessContext(-4); // PER_MONITOR_AWARE_V2
         try
         {
             return args switch
             {
                 ["run", "--dry", .. var resto] => RunDry(resto),
+                ["paso", .. var resto] => Paso(resto),
                 _ => Uso(),
             };
         }
@@ -23,11 +28,29 @@ internal static class Program
             Console.Error.WriteLine($"error de visión ({e.Codigo}): {e.Message}");
             return 2;
         }
+        catch (EntradaCancelada e)
+        {
+            Console.Error.WriteLine($"no se envió nada más: {e.Message}");
+            return 3;
+        }
+        catch (Exception e) when (e is InvalidOperationException or ArgumentException)
+        {
+            Console.Error.WriteLine($"error: {e.Message}");
+            return 2;
+        }
     }
 
     private static int Uso()
     {
-        Console.Error.WriteLine("uso: vulpes run --dry [--cuadros N]");
+        Console.Error.WriteLine("""
+            uso:
+              vulpes run --dry [--cuadros N]
+              vulpes paso ver
+              vulpes paso clic X Y      (píxeles de la captura)
+              vulpes paso tecla W|A|S|D|P
+              vulpes paso tecla ENTER --permitir-enter
+              opciones de paso: --espera S (segundos para que Limbus se active, 60)  --despues MS (1500)
+            """);
         return 1;
     }
 
@@ -35,8 +58,7 @@ internal static class Program
     private static int RunDry(string[] resto)
     {
         int cuadros = resto is ["--cuadros", var n] && int.TryParse(n, out int v) && v > 0 ? v : 10;
-        var carpeta = Path.Combine("local", "logs", "screenshots");
-        Directory.CreateDirectory(carpeta);
+        Directory.CreateDirectory(CarpetaCapturas);
 
         var reloj = Stopwatch.StartNew();
         using var fuente = Fuente.Ventana(TituloJuego);
@@ -45,12 +67,74 @@ internal static class Program
         for (int i = 0; i < cuadros; i++)
         {
             reloj.Restart();
-            string? png = i == 0 ? Path.Combine(carpeta, $"dry_{DateTime.Now:yyyyMMdd_HHmmss}.png") : null;
+            string? png = i == 0 ? Path.Combine(CarpetaCapturas, $"dry_{DateTime.Now:yyyyMMdd_HHmmss}.png") : null;
             var (ancho, alto) = fuente.Capturar(png) ?? throw new UnreachableException("una ventana no se acaba");
             Console.WriteLine($"cuadro {i}: {ancho}x{alto} en {reloj.ElapsedMilliseconds} ms{(png is null ? "" : $" -> {png}")}");
             if (i == 0 && ancho * 9 != alto * 16)
                 Console.WriteLine($"aviso: {ancho}x{alto} no es 16:9; las plantillas suponen 16:9");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Una sola acción supervisada: espera a que Limbus esté activo, la envía, espera y captura el resultado.
+    /// F8 la cancela y F10 la pausa en cualquier momento.
+    /// </summary>
+    private static int Paso(string[] resto)
+    {
+        var opciones = resto.ToList();
+        int espera = Opcion(opciones, "--espera", 60);
+        int despues = Opcion(opciones, "--despues", 1500);
+        // ENTER confirma diálogos, incluidos los de compra: solo con permiso explícito para esa pantalla.
+        bool permitirEnter = opciones.Remove("--permitir-enter");
+
+        Directory.CreateDirectory(CarpetaCapturas);
+        using var fuente = Fuente.Ventana(TituloJuego);
+
+        if (opciones is not ["ver"])
+        {
+            if (opciones is ["tecla", var t] && t.Equals("ENTER", StringComparison.OrdinalIgnoreCase) && !permitirEnter)
+                throw new ArgumentException("ENTER necesita --permitir-enter: mira antes la pantalla, puede confirmar una compra");
+
+            var juego = Juego.Buscar(TituloJuego);
+            using var teclas = new Teclas();
+            var entrada = new Entrada(juego, teclas);
+            Console.WriteLine($"esperando hasta {espera} s a que Limbus sea la ventana activa (F8 para, F10 pausa)...");
+            entrada.EsperarListo(TimeSpan.FromSeconds(espera));
+
+            // Evidencia de lo que había en pantalla justo antes de actuar.
+            string antes = Path.GetFullPath(Path.Combine(CarpetaCapturas, $"paso_{DateTime.Now:yyyyMMdd_HHmmss_fff}_antes.png"));
+            fuente.Capturar(antes);
+            Console.WriteLine($"antes -> {antes}");
+
+            switch (opciones)
+            {
+                case ["clic", var sx, var sy] when int.TryParse(sx, out int x) && int.TryParse(sy, out int y):
+                    entrada.Clic(x, y);
+                    Console.WriteLine($"clic en ({x}, {y})");
+                    break;
+                case ["tecla", var nombre]:
+                    entrada.Tecla(nombre);
+                    Console.WriteLine($"tecla {nombre.ToUpperInvariant()}");
+                    break;
+                default:
+                    return Uso();
+            }
+            Thread.Sleep(despues);
+        }
+
+        string png = Path.GetFullPath(Path.Combine(CarpetaCapturas, $"paso_{DateTime.Now:yyyyMMdd_HHmmss_fff}.png"));
+        var (ancho, alto) = fuente.Capturar(png) ?? throw new UnreachableException("una ventana no se acaba");
+        Console.WriteLine($"captura {ancho}x{alto} -> {png}");
+        return 0;
+    }
+
+    private static int Opcion(List<string> opciones, string nombre, int porDefecto)
+    {
+        int i = opciones.IndexOf(nombre);
+        if (i < 0 || i + 1 >= opciones.Count || !int.TryParse(opciones[i + 1], out int valor) || valor < 0)
+            return porDefecto;
+        opciones.RemoveRange(i, 2);
+        return valor;
     }
 }
